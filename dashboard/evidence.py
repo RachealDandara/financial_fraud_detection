@@ -1,10 +1,10 @@
-﻿"""Model evidence and portfolio methodology."""
+"""Model evidence and portfolio methodology."""
 import json
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from sklearn.metrics import average_precision_score, roc_auc_score
+
 
 from dashboard.policy import Policy
 from dashboard.ui import BLUE, NAVY, TEAL, cards, chart, header, insight
@@ -22,8 +22,8 @@ def performance():
     curves = json.loads((FIG_DIR.parent / "validation_curves.json").read_text())
     cards([("target", "Test precision", f"{test.precision:.1%}", "Share of alerts confirmed as fraud."),
            ("radar", "Test recall", f"{test.recall:.1%}", "Share of labelled frauds that were flagged."),
-           ("analytics", "Test AP", f"{average_precision_score(test.fraud, test.df.Score):.3f}", "Average precision across changes in recall."),
-           ("show_chart", "Test ROC AUC", f"{roc_auc_score(test.fraud, test.df.Score):.3f}", "Ranking of fraud versus legitimate transactions across cutoffs.")])
+           ("analytics", "Test AP", f"{test.ap:.3f}", "Average precision across changes in recall."),
+           ("show_chart", "Test ROC AUC", f"{test.auc:.3f}", "Ranking of fraud versus legitimate transactions across cutoffs.")])
     with st.container(border=True):
         st.subheader("Model comparison · validation")
         st.caption("Each model uses its lowest-cost grid cutoff at 10 units per false alarm. AP means average precision.")
@@ -49,7 +49,7 @@ def performance():
         st.subheader("Confusion matrices")
         st.caption(f"Weighted XGBoost · saved cutoff {test.cut:.3f}")
         for label, policy in (("Validation", val), ("Held-out test", test)):
-            st.markdown(f"**{label}** · {len(policy.df):,} transactions")
+            st.markdown(f"**{label}** · {policy.rows:,} transactions")
             st.dataframe(policy.matrix_table(), width="stretch")
     gap = report.loc[report.roc_auc.idxmax(), "val_cost"] - report.val_cost.min()
     insight(f"Balanced logistic regression ranked highest by validation ROC AUC but cost {gap:,.2f} units more than weighted XGBoost.",

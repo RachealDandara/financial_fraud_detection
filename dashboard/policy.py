@@ -1,15 +1,21 @@
-﻿"""Read existing artifacts. Only validation offers adjustable policy controls."""
+"""Read existing artifacts. Only validation offers adjustable policy controls."""
 import numpy as np
 import pandas as pd
 import streamlit as st
-from sklearn.metrics import confusion_matrix
+from dashboard.snapshot import Snapshot
 
 from src.config import MODELS_DIR, PROCESSED_DIR
-from src.model import load_model, split_xy
+
+LOCAL = all(path.is_file() for path in (
+    MODELS_DIR / "best_model.joblib", MODELS_DIR / "best_model.json",
+    *(PROCESSED_DIR / f"{part}.csv" for part in ("train", "val", "test"))
+))
 
 
 @st.cache_data
 def read_split(part, versions):
+    from src.model import load_model, split_xy
+
     model, meta = load_model()
     data = pd.read_csv(PROCESSED_DIR / f"{part}.csv")
     x, _, _ = split_xy(data, meta["feature_columns"])
@@ -33,11 +39,19 @@ def exposure_data(paths, versions):
     df["hour"] = df.hour.astype(int)
     if not np.array_equal(df.hour, df.Time // 3600 % 24):
         raise ValueError("Relative hour does not match elapsed seconds.")
+    df["Transactions"] = 1
+    df["Exposure"] = df.Amount * df.Class
     return df
 
 
-class Policy:
+def Policy(part, scenario=None):
+    return LocalPolicy(part, scenario) if LOCAL else Snapshot(part, scenario)
+
+
+class LocalPolicy:
     def __init__(self, part, scenario=None):
+        from sklearn.metrics import average_precision_score, confusion_matrix, roc_auc_score
+
         self.df, self.meta = scored(part)
         self.fac = self.meta["false_alarm_cost"]
         self.cut = self.meta["threshold"]
@@ -47,6 +61,12 @@ class Policy:
             self.fac, self.cut = scenario
         self.flag = self.df.Score >= self.cut
         self.fraud = self.df.Class.eq(1)
+        self.rows = len(self.df)
+        self.frauds = self.fraud.sum()
+        if part == "test":
+            self.ap = average_precision_score(self.fraud, self.df.Score)
+            self.auc = roc_auc_score(self.fraud, self.df.Score)
+            self.largest_four = self.df.loc[self.fraud & ~self.flag, "Amount"].nlargest(4).sum()
         self.matrix = confusion_matrix(self.fraud, self.flag, labels=[False, True])
         self.tn, self.fp, self.fn, self.tp = self.matrix.ravel()
         self.alerts = self.tp + self.fp

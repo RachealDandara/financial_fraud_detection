@@ -1,10 +1,11 @@
-﻿"""Financial impact, descriptive exposure and validation scenarios."""
+"""Financial impact, descriptive exposure and validation scenarios."""
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard.policy import Policy, exposure_data, scored
+from dashboard.policy import LOCAL, Policy, exposure_data, scored
+from dashboard.snapshot import exposure_report, reports, validation_curve
 from dashboard.ui import BLUE, NAVY, TEAL, cards, chart, header, insight
 from src.config import PROCESSED_DIR
 from src.evaluate import cost_curve
@@ -16,14 +17,14 @@ def summary(p):
     cards([
         ("savings", "Simulated savings", f"{p.savings:,.2f}", "Fraud value less missed losses and false-alarm costs, in dataset units."),
         ("percent", "Cost reduction", f"{p.savings/p.base:.1%}", "Simulated savings divided by the cost of passing all transactions."),
-        ("verified", "Frauds caught", f"{p.tp} / {p.fraud.sum()}", "Flagged frauds out of all confirmed frauds in this sample."),
+        ("verified", "Frauds caught", f"{p.tp} / {p.frauds}", "Flagged frauds out of all confirmed frauds in this sample."),
         ("notifications", "False alarms", f"{p.fp:,}", "Legitimate transactions that would have been flagged."),
     ])
 
 
 def workload(p):
     st.subheader("Review workload")
-    st.markdown(f"**{p.alerts:,} alerts** across {len(p.df):,} transactions")
+    st.markdown(f"**{p.alerts:,} alerts** across {p.rows:,} transactions")
     label = f"Precision  ·  {p.precision:.1%}" if p.alerts else "Precision unavailable without alerts"
     st.progress(float(p.precision or 0), text=label)
     st.progress(float(p.recall), text=f"Recall  ·  {p.recall:.1%}")
@@ -32,6 +33,13 @@ def workload(p):
 
 
 def cases(p):
+    if not LOCAL:
+        with st.expander("Review cases by amount band and confusion matrix"):
+            st.dataframe(p.matrix_table())
+            choice = st.selectbox("Cases", ["Alerts", "Missed fraud", "False alarms"])
+            st.dataframe(p.bands[["Amount band", choice]], hide_index=True)
+            st.caption("Public portfolio · grouped counts only. Amount bands include the lower bound.")
+        return
     with st.expander("Review individual transactions and confusion matrix"):
         st.dataframe(p.matrix_table())
         groups = {"Alerts": p.flag, "Missed fraud": p.fraud & ~p.flag,
@@ -64,7 +72,7 @@ def overview():
         st.caption("Assumes full prevention of flagged fraud and charges only for false alarms.")
     with right, st.container(border=True):
         workload(p)
-    top = p.df.loc[p.fraud & ~p.flag, "Amount"].nlargest(4).sum()
+    top = p.largest_four
     insight(f"The four largest misses account for {top/p.missed:.1%} of missed value.",
             "Review those cases with fraud analysts. Test any extra high-value rule on fresh data.")
     cases(p)
@@ -77,7 +85,7 @@ def reset(*keys):
 
 def exposure():
     paths = tuple(PROCESSED_DIR / f"{s}.csv" for s in ("train", "val", "test"))
-    df = exposure_data(paths, tuple(p.stat().st_mtime_ns for p in paths))
+    df = exposure_data(paths, tuple(p.stat().st_mtime_ns for p in paths)) if LOCAL else exposure_report()
     header("Exposure patterns", "Descriptive analysis   /   All cleaned transactions",
            "Hour 0 begins at the first record and repeats after 24 hours. Both windows combine matching hours. Local clock time is unknown.")
     with st.container(border=True):
@@ -93,17 +101,17 @@ def exposure():
     if df.empty:
         st.info("No matching records. Reset filters to restore the full sample.")
         return
-    df["Exposure"] = df.Amount * df.Class
+    volume = df.Transactions.sum()
     total = df.Exposure.sum()
-    cards([("receipt_long", "Transactions", f"{len(df):,}", "Rows matching all filters."),
+    cards([("receipt_long", "Transactions", f"{volume:,}", "Rows matching all filters."),
            ("flag", "Frauds", f"{df.Class.sum():,}", "Confirmed fraud labels in this selection."),
-           ("percent", "Fraud rate", f"{df.Class.mean():.3%}", "Frauds divided by selected transactions."),
+           ("percent", "Fraud rate", f"{df.Class.sum()/volume:.3%}", "Frauds divided by selected transactions."),
            ("payments", "Fraud value", f"{total:,.2f}", "Sum of observed fraud amounts in dataset units.")])
     df["Band"] = pd.cut(df.Amount, [0, 10, 50, 100, 500, np.inf], right=False,
                         labels=["Under 10", "10–<50", "50–<100", "100–<500", "500+"])
     left, right = st.columns(2)
     for col, key, title in [(left, "hour", "Transactions by relative hour"), (right, "Band", "Fraud value by amount band")]:
-        grouped = df.groupby(key, observed=True).agg(Transactions=("Class", "size"),
+        grouped = df.groupby(key, observed=True).agg(Transactions=("Transactions", "sum"),
                     Frauds=("Class", "sum"), Value=("Exposure", "sum")).reset_index()
         grouped["Rate (%)"] = 100 * grouped.Frauds / grouped.Transactions
         with col, st.container(border=True):
@@ -129,14 +137,19 @@ def exposure():
 
 
 def simulator():
-    df, meta = scored("val")
+    if LOCAL:
+        df, meta = scored("val")
+        rows = len(df)
+    else:
+        meta = reports()
+        rows = meta["val"]["rows"]
     header("Cost simulator", "Policy exploration   /   Validation only",
-           f"{len(df):,} validation records. The fixed test policy stays unchanged. {DISCLAIMER}")
+           f"{rows:,} validation records. The fixed test policy stays unchanged. {DISCLAIMER}")
     with st.container(border=True):
         a, b = st.columns(2)
         fac = a.slider("Cost per false alarm", 1, 200, int(meta["false_alarm_cost"]),
                        key="fac", on_change=reset, args=("cutoff",))
-        curve = cost_curve(df.Class, df.Score, df.Amount, fac)
+        curve = cost_curve(df.Class, df.Score, df.Amount, fac) if LOCAL else validation_curve(fac)
         best = curve.loc[curve.cost.idxmin()]
         cut = b.slider("Score cutoff", .005, .995, round(float(best.threshold), 3),
                        .005, format="%.3f", key="cutoff")
