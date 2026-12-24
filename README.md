@@ -1,5 +1,7 @@
 # Credit card fraud | What should a review team flag?
 
+**Racheal Dandara** ? Personal data science portfolio project
+
 **73 alerts identified 72 of 95 frauds** in a held-out sample of 56,746 transactions. Under a 10-unit false-alarm assumption, the chosen policy reduced estimated cost by **72.6%**. The remaining 23 frauds represent 4,029.38 units of exposure.
 
 [Explore the analysis](notebooks/01_eda.ipynb) · [Compare models](reports/validation.csv) · [Review missed frauds](notebooks/04_insights.ipynb) · [Dashboard source](dashboard/app.py)
@@ -56,7 +58,7 @@ The [ULB credit card dataset on Kaggle](https://www.kaggle.com/datasets/mlg-ulb/
 | [notebooks](notebooks/) | Four executed notebooks with findings |
 | [reports](reports/) | Aggregate validation results, sensitivity analysis and figures |
 | [dashboard](dashboard/) | Streamlit app for exploring the trained policy |
-| [tests](tests/) | Pipeline unit tests and a dashboard smoke test |
+| [tests](tests/) | Pipeline unit tests and a five-page dashboard regression test |
 
 ## Run locally
 
@@ -81,9 +83,17 @@ Once training completes, run `.\.venv\Scripts\python.exe tests/dashboard_smoke.p
 
 To regenerate the analysis figures and comparison tables, open the notebooks in VS Code with the Jupyter extension, select the Python interpreter in `.venv` as the kernel and run all cells in order from 01 through 04. The dashboard screenshot is a separate browser capture. Notebooks 02 and 03 also recreate the splits and model. Only load locally trained, trusted joblib files.
 
-- **Executive overview** shows the fixed test evaluation. Expand the case table for missed frauds, alerts and the confusion matrix.
-- **Exposure patterns** filters all deduplicated transactions by relative hour and amount. Hover to compare rates and volumes.
-- **Cost simulator** explores the validation set. Adjust the cost assumption and score cutoff while watching workload and missed losses.
+The repository includes the four validation curves and notebook SHAP figures. To reproduce the curves after running notebook 03, run `.\.venv\Scripts\python.exe -m src.validation_curves`. This refits the four candidates using training data, checks the validation results against `reports/validation.csv` and writes `reports/validation_curves.json`. It leaves the saved model untouched. Keep the report, curves and SHAP figures together with the same analysis run. The dashboard and regression tests describe this specific portfolio dataset and model.
+
+## Dashboard guide
+
+Use the sidebar to switch pages. On narrow screens, open it with the upper-left arrow. Hover over a KPI help icon for its definition.
+
+- **Executive overview** shows a fixed test policy. The waterfall subtracts flagged fraud value from total exposure and adds false-alarm costs. The result is simulated. Expand the case table to inspect missed frauds, alerts and false alarms.
+- **Exposure patterns** filters all cleaned transactions by amount and elapsed window. Hour 2 combines elapsed hours 2 and 26 when both windows are selected. Local clock time is unknown. Reset filters to restore all records.
+- **Cost simulator** uses validation data only. Changing the cost selects the lowest-cost grid point, and the cutoff slider supports manual scenarios. Reset restores the published assumptions.
+- **Model performance** compares validation candidates, interactive precision?recall curves and fixed-policy confusion matrices. Switch between three SHAP views from notebook 04.
+- **Methodology** explains data provenance, cleaning, class imbalance, the cost assumptions and the limits of the two-day observation window.
 
 ## Limits and next steps
 
