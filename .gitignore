@@ -226,3 +226,40 @@ data/processed/*
 # Kaggle credentials
 kaggle.json
 .kaggle/
+.original/
+models/*
+!models/.gitkeep
+.runtime/
+
+# Local credentials and environment overrides
+.env.*
+!.env.example
+.aws/
+credentials*.json
+secrets.toml
+access_token
+*.pem
+*.key
+*.p12
+*.pfx
+.venv*/
+
+# Keep training data, exports and serialized artifacts out of source control
+*.csv
+!/reports/validation.csv
+!/reports/sensitivity.csv
+*.parquet
+*.feather
+*.joblib
+*.pkl
+*.pickle
+*.npy
+*.npz
+*.zip
+*.tar
+*.gz
+*.7z
+
+# Private preparation notes
+/reports/interview_guide.md
+/reports/project_review.md
