@@ -60,7 +60,26 @@ The [ULB credit card dataset on Kaggle](https://www.kaggle.com/datasets/mlg-ulb/
 | [dashboard](dashboard/) | Streamlit app for exploring the trained policy |
 | [tests](tests/) | Pipeline unit tests and a five-page dashboard regression test |
 
-## Run locally
+## Run the interactive portfolio
+
+A fresh checkout uses precomputed summaries from the saved weighted XGBoost model. All five pages work without a Kaggle account, model download or training run. The public case explorer displays counts by amount band. The local version adds individual cases when all training outputs are available.
+
+From the repository root in PowerShell, use Python 3.13.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r dashboard/requirements.txt
+.\.venv\Scripts\python.exe tests/dashboard_smoke.py
+.\.venv\Scripts\python.exe -m streamlit run dashboard/app.py
+```
+
+### Streamlit Community Cloud
+
+In [Community Cloud](https://share.streamlit.io/), create an app from `RachealDandara/financial_fraud_detection`, branch `main`, entry point `dashboard/app.py`. Choose Python 3.13 in Advanced settings. The dashboard directory contains the deployment requirements. No secrets are needed. Check all five pages while signed out before sharing the public URL.
+
+The [portfolio reports](reports/portfolio/) contain grouped exposure by elapsed window, hour and amount interval, a single fixed test policy, and counts and missed value at each of 199 validation cutoffs. Amount intervals distinguish exact whole units from the open interval above them to preserve inclusive slider filters. Exposure totals are stored in hundredths of a dataset unit. Some groups contain one observation. These summaries are intended for this public research dataset only.
+
+## Reproduce the training pipeline
 
 Python 3.13 on Windows was used for the analysis. From the project root with the existing environment and trained model, run the following command.
 
@@ -79,11 +98,11 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run dashboard/app.py
 ```
 
-Once training completes, run `.\.venv\Scripts\python.exe tests/dashboard_smoke.py` in a second terminal from the repository root to check the dashboard interactions. The dashboard needs the three files in `data/processed/` and both `models/best_model.joblib` and `models/best_model.json`. Rerun preparation and training together if the input changes.
+Once training completes, run `.\.venv\Scripts\python.exe tests/dashboard_smoke.py` in a second terminal from the repository root to check the dashboard interactions. Local row-level scoring needs the three files in `data/processed/` and both `models/best_model.joblib` and `models/best_model.json`. Rerun preparation and training together if the input changes.
 
 To regenerate the analysis figures and comparison tables, open the notebooks in VS Code with the Jupyter extension, select the Python interpreter in `.venv` as the kernel and run all cells in order from 01 through 04. The dashboard screenshot is a separate browser capture. Notebooks 02 and 03 also recreate the splits and model. Only load locally trained, trusted joblib files.
 
-The repository includes the four validation curves and notebook SHAP figures. To reproduce the curves after running notebook 03, run `.\.venv\Scripts\python.exe -m src.validation_curves`. This refits the four candidates using training data, checks the validation results against `reports/validation.csv` and writes `reports/validation_curves.json`. It leaves the saved model untouched. Keep the report, curves and SHAP figures together with the same analysis run. The dashboard and regression tests describe this specific portfolio dataset and model.
+The repository includes the four validation curves and notebook SHAP figures. To reproduce the curves after running notebook 03, run `.\.venv\Scripts\python.exe -m src.validation_curves`. This refits the four candidates using training data, checks the validation results against `reports/validation.csv` and writes `reports/validation_curves.json`. It leaves the saved model untouched. Run `python -m src.export_dashboard` with the full project environment to regenerate the public summaries after training. The exporter checks the published test operating point and validation costs before writing. Keep the report, curves, summaries and SHAP figures together with the same analysis run. The dashboard and regression tests describe this specific portfolio dataset and model.
 
 ## Dashboard guide
 

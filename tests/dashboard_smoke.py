@@ -1,4 +1,4 @@
-﻿"""Run from the project root after preparing the splits and model."""
+"""Run from the project root with either the portfolio snapshot or local artifacts."""
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -23,7 +23,11 @@ def main():
     for choice, count in [("Missed fraud", 23), ("False alarms", 1), ("Alerts", 73)]:
         app.selectbox[0].set_value(choice)
         check()
-        assert len(app.dataframe[-1].value) == count
+        cases = app.dataframe[-1].value
+        if "Amount band" in cases:
+            assert cases[choice].sum() == count
+        else:
+            assert len(cases) == count
     print("Overview passed")
 
     full = click("Exposure patterns")
