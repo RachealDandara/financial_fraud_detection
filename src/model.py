@@ -45,6 +45,7 @@ def build_models(scale_pos_weight: float) -> dict:
         ]),
         "xgb_weighted": Pipeline([("clf", xgb().set_params(scale_pos_weight=scale_pos_weight))]),
         "xgb_smote": ImbPipeline([
+            ("scale", StandardScaler()),
             ("smote", SMOTE(random_state=RANDOM_STATE)),
             ("clf", xgb()),
         ]),
@@ -75,7 +76,7 @@ def compare_models(train, val, false_alarm_cost=FALSE_ALARM_COST):
         fitted[name], val_scores[name] = model, scores
         rows.append({
             "model": name,
-            "pr_auc": average_precision_score(y_va, scores),
+            "average_precision": average_precision_score(y_va, scores),
             "roc_auc": roc_auc_score(y_va, scores),
             "best_threshold": thr,
             "val_cost": cost,
@@ -99,7 +100,7 @@ def evaluate_on_test(model, threshold, test, feature_cols, false_alarm_cost=FALS
         "cost": cost,
         "baselines": baseline_costs(y_te, amt_te, false_alarm_cost),
         "savings_vs_no_model": savings_vs_no_model(cost, y_te, amt_te, false_alarm_cost),
-        "pr_auc": average_precision_score(y_te, scores),
+        "average_precision": average_precision_score(y_te, scores),
         "roc_auc": roc_auc_score(y_te, scores),
     }
 
@@ -123,7 +124,7 @@ def load_model():
 
 
 def main():
-    if not (PROCESSED_DIR / "train.csv").exists():
+    if not all((PROCESSED_DIR / f"{name}.csv").exists() for name in ("train", "val", "test")):
         print("No processed splits found - running data preparation first.")
         prepare()
     train, val, test = load_splits()
@@ -136,7 +137,7 @@ def main():
     feature_cols = get_feature_columns(train)
     final = evaluate_on_test(fitted[best["model"]], best["best_threshold"], test, feature_cols)
     print(f"\nBest model: {best['model']} (threshold {best['best_threshold']:.3f})")
-    print(f"Test cost: ${final['cost']:,.0f}  |  no-model cost: ${final['baselines']['no_model']:,.0f}"
+    print(f"Test cost: {final['cost']:,.0f}  |  no-model cost: {final['baselines']['no_model']:,.0f}"
           f"  |  saved {final['savings_vs_no_model']:.1%}")
 
     save_model(fitted[best["model"]], best["model"], float(best["best_threshold"]), feature_cols)
