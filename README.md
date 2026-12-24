@@ -1,77 +1,90 @@
-# Financial Fraud Detection
+# Credit card fraud | What should a review team flag?
 
-Detecting fraudulent credit card transactions with machine learning, with a focus on **business cost impact** rather than accuracy.
+**73 alerts identified 72 of 95 frauds** in a held-out sample of 56,746 transactions. Under a 10-unit false-alarm assumption, the chosen policy reduced estimated cost by **72.6%**. The remaining 23 frauds represent 4,029.38 units of exposure.
 
-## Problem
+[Explore the analysis](notebooks/01_eda.ipynb) · [Compare models](reports/validation.csv) · [Review missed frauds](notebooks/04_insights.ipynb) · [Dashboard source](dashboard/app.py)
 
-A bank wants to flag fraudulent credit card transactions in near real-time.
+![Streamlit executive overview showing test cost and review workload](reports/figures/dashboard.png)
 
-- **Missing a fraud** (false negative) costs the transaction amount.
-- **A false alarm** (false positive) costs customer trust / support time, assumed at a fixed **$10** per alert (configurable in `src/config.py`).
+## The decision
 
-Only **0.17%** of transactions are fraud, so accuracy is meaningless (a model that flags nothing is 99.8% "accurate"). Instead, models are compared on **precision-recall AUC** and on **total business cost**, and the decision threshold is chosen to minimise cost instead of defaulting to 0.5.
+A risk operations team has limited review capacity. Which transactions should it flag to minimise missed losses and unnecessary customer interventions?
 
-## Dataset
+I compared four classifiers at 199 score cutoffs each. The decision rule adds the value of missed fraud to 10 units for every legitimate transaction flagged. It assumes flagged fraud is fully prevented and correct alerts have no handling cost. The CSV provides no currency field. All amounts below use dataset units and savings are simulated.
 
-[Credit Card Fraud Detection](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) (ULB Machine Learning Group): 284,807 European card transactions over two days, 492 of them fraud. Features `V1`-`V28` are anonymised PCA components, plus `Time`, `Amount` and the label `Class`. The data is not stored in this repo - a script downloads it.
+| Held-out strategy | Alerts | Frauds caught | Estimated cost |
+|---|---:|---:|---:|
+| Pass everything | 0 | 0 / 95 | 14,766.31 |
+| Weighted XGBoost at 0.895 | 73 | 72 / 95 | 4,039.38 |
+| Flag everything | 56,746 | 95 / 95 | 566,510.00 |
 
-## Approach
+The model flagged 10,736.93 in fraud value. Subtracting one 10-unit false alarm gives **10,726.93 in estimated net savings**. Precision was 98.6%, recall was 75.8%, average precision was 0.814 and ROC AUC was 0.968.
 
-1. **EDA** (`01_eda`): class imbalance, amount/time patterns, which features separate fraud.
-2. **Cleaning & splitting** (`02_cleaning`): remove duplicates, engineer features, then a stratified **train / validation / test** split *before* any resampling to avoid leakage.
-3. **Modelling** (`03_modeling`): four models compare imbalance strategies - logistic regression and XGBoost, each with class weights or SMOTE. The winner is chosen on validation **cost**, then evaluated once on the untouched test set. Includes a sensitivity analysis on the false-alarm cost assumption.
-4. **Insights** (`04_insights`): SHAP explanations, analysis of the frauds the model still misses, limitations.
-5. **Dashboard** (`dashboard/app.py`): Streamlit app to explore how the optimal threshold and total cost change with the false-alarm cost.
+**Recommendation** — Pilot the rule in shadow mode so analysts can review its predictions without blocking transactions. Measure actual handling costs, prevented losses and customer friction before rollout. The four largest misses contributed 2,889.16 of missed value. Investigate those cases before proposing a separate high-value review policy.
 
-## Results
+## Why the model was selected
 
-> Fill this in after running the notebooks on the real data (numbers come from `03_modeling` and `04_insights`).
+| Validation candidate | Average precision | Cutoff | Estimated cost |
+|---|---:|---:|---:|
+| Weighted XGBoost | 0.883 | 0.895 | 1,953.14 |
+| XGBoost with SMOTE | 0.877 | 0.520 | 2,062.66 |
+| Logistic regression with SMOTE | 0.789 | 0.995 | 2,245.87 |
+| Balanced logistic regression | 0.787 | 0.995 | 2,265.87 |
 
-| Strategy | Test-set cost | Frauds caught |
-|---|---|---|
-| Do nothing | _..._ | 0 |
-| Best model (_name_) | _..._ | _.. / .._ |
+Balanced logistic regression had the highest validation ROC AUC, yet its mistakes cost 312.73 more than weighted XGBoost's. A ranking metric treats fraud cases equally regardless of their value. Cost accounts for the size of each missed transaction.
 
-Key findings: _(2-3 bullets in your own words: best model, loss reduction vs doing nothing, top SHAP features)_
+The cutoff is the cheapest tested validation grid point for the winning model. Scores are uncalibrated. At a false-alarm cost of 1, the preferred cutoff falls to 0.030. The team would review 172 transactions instead of 83 to catch four additional validation frauds. [Inspect the sensitivity analysis](reports/sensitivity.csv).
 
-![Cost vs threshold](reports/figures/03_cost_vs_threshold.png)
-![SHAP summary](reports/figures/04_shap_summary.png)
+![Validation precision and recall](reports/figures/03_pr_curves.png)
 
-## Project structure
+## Data and analysis
 
+The [ULB credit card dataset on Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) covers two days. The local CSV had 284,807 rows, 492 fraud labels and no missing values.
+
+1. [Explore exposure](notebooks/01_eda.ipynb). After cleaning, 34 frauds of at least 500 units contributed 52.4% of fraud value. Meanwhile, 238 frauds below 10 units totalled just 449.31.
+2. [Prepare data](notebooks/02_cleaning.ipynb). Removing 1,081 exact repeats excluded 19 fraud labels. No transaction ID establishes whether these were recording errors. Add relative hour, log amount and a zero-amount flag. Exclude raw time and the label from model inputs.
+3. [Compare policies](notebooks/03_modeling.ipynb). Stratify into 170,235 training, 56,745 validation and 56,746 test records. Fit scaling and SMOTE inside training pipelines. Select model and cutoff on validation, then evaluate the fixed policy on test.
+4. [Explain predictions](notebooks/04_insights.ipynb). V4, V14 and V8 ranked highest by mean absolute SHAP contribution among all test frauds and 2,000 sampled legitimate cases. This sample overrepresents fraud. Anonymised features limit business interpretation.
+
+![SHAP summary for the enriched sample](reports/figures/04_shap_summary.png)
+
+## Repository guide
+
+| Path | Contents |
+|---|---|
+| [src](src/) | Data preparation, features, model training and cost calculations |
+| [notebooks](notebooks/) | Four executed notebooks with findings |
+| [reports](reports/) | Aggregate validation results, sensitivity analysis and figures |
+| [dashboard](dashboard/) | Streamlit app for exploring the trained policy |
+| [tests](tests/) | Pipeline unit tests and a dashboard smoke test |
+
+## Run locally
+
+Python 3.13 on Windows was used for the analysis. From the project root with the existing environment and trained model, run the following command.
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run dashboard/app.py
 ```
-data/raw/          raw data (downloaded, git-ignored)
-data/processed/    train / val / test splits (git-ignored)
-notebooks/         01_eda, 02_cleaning, 03_modeling, 04_insights
-src/               config, data_prep, features, evaluate (cost model), model
-dashboard/         Streamlit cost explorer
-models/            saved model (git-ignored)
-reports/figures/   plots used in the notebooks and README
+
+For a fresh checkout, clone the repository, open PowerShell in the repository root and place the unzipped Kaggle CSV at `data/raw/creditcard.csv` and run the following commands. Raw data, processed splits and fitted models stay local. No Kaggle API credentials are needed for manual placement.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m src.data_prep
+.\.venv\Scripts\python.exe -m src.model
+.\.venv\Scripts\python.exe -m streamlit run dashboard/app.py
 ```
 
-## How to run
+Once training completes, run `.\.venv\Scripts\python.exe tests/dashboard_smoke.py` in a second terminal from the repository root to check the dashboard interactions. The dashboard needs the three files in `data/processed/` and both `models/best_model.joblib` and `models/best_model.json`. Rerun preparation and training together if the input changes.
 
-```bash
-pip install -r requirements.txt
+To regenerate the analysis figures and comparison tables, open the notebooks in VS Code with the Jupyter extension, select the Python interpreter in `.venv` as the kernel and run all cells in order from 01 through 04. The dashboard screenshot is a separate browser capture. Notebooks 02 and 03 also recreate the splits and model. Only load locally trained, trusted joblib files.
 
-# 1. get the data (needs a Kaggle API token in ~/.kaggle/access_token)
-python src/download_data.py
+- **Executive overview** shows the fixed test evaluation. Expand the case table for missed frauds, alerts and the confusion matrix.
+- **Exposure patterns** filters all deduplicated transactions by relative hour and amount. Hover to compare rates and volumes.
+- **Cost simulator** explores the validation set. Adjust the cost assumption and score cutoff while watching workload and missed losses.
 
-# 2. either run the notebooks in order (01 -> 04) ...
-# 3. ... or run the pipeline from the command line:
-python -m src.data_prep      # clean + split -> data/processed/
-python -m src.model          # train, compare, evaluate, save best model
+## Limits and next steps
 
-# 4. explore interactively
-streamlit run dashboard/app.py
-```
-
-## Limitations
-
-- Features are anonymised, so SHAP can rank them but not translate them into business rules.
-- Only two days of data: no seasonality, and no check of how the model ages (a time-based split would be stricter).
-- The false-alarm cost is an assumption; the sensitivity analysis shows how much the decision depends on it.
-
-## Tech stack
-
-Python, pandas, scikit-learn, imbalanced-learn, XGBoost, SHAP, Streamlit, Matplotlib / Seaborn.
+The stratified random split mixes both days. It cannot measure future drift, seasonality or repeat-customer effects. There are only 95 test frauds and a single observed false alarm. Estimate variability on later time windows before using these figures for staffing. Check partial prevention, handling costs for all alerts and review capacity with operations staff. Synthetic interpolation can also produce fractional binary flags. The winning weighted model used no synthetic records.
