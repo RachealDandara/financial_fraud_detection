@@ -1,12 +1,14 @@
 # Credit card fraud | What should a review team flag?
 
-**Racheal Dandara** ? Personal data science portfolio project
+**Racheal Dandara** · Personal data science portfolio project
+
+[![View Live Dashboard](https://img.shields.io/badge/View%20Live%20Dashboard-087C74?style=for-the-badge&logo=streamlit&logoColor=white)](https://dandara-fraud-analytics.streamlit.app/)
 
 **73 alerts identified 72 of 95 frauds** in a held-out sample of 56,746 transactions. Under a 10-unit false-alarm assumption, the chosen policy reduced estimated cost by **72.6%**. The remaining 23 frauds represent 4,029.38 units of exposure.
 
 [Explore the analysis](notebooks/01_eda.ipynb) · [Compare models](reports/validation.csv) · [Review missed frauds](notebooks/04_insights.ipynb) · [Dashboard source](dashboard/app.py)
 
-![Streamlit executive overview showing test cost and review workload](reports/figures/dashboard.png)
+[![Streamlit executive overview showing test cost and review workload](reports/figures/dashboard.png)](https://dandara-fraud-analytics.streamlit.app/)
 
 ## The decision
 
@@ -111,7 +113,7 @@ Use the sidebar to switch pages. On narrow screens, open it with the upper-left 
 - **Executive overview** shows a fixed test policy. The waterfall subtracts flagged fraud value from total exposure and adds false-alarm costs. The result is simulated. Expand the case table to inspect missed frauds, alerts and false alarms.
 - **Exposure patterns** filters all cleaned transactions by amount and elapsed window. Hour 2 combines elapsed hours 2 and 26 when both windows are selected. Local clock time is unknown. Reset filters to restore all records.
 - **Cost simulator** uses validation data only. Changing the cost selects the lowest-cost grid point, and the cutoff slider supports manual scenarios. Reset restores the published assumptions.
-- **Model performance** compares validation candidates, interactive precision?recall curves and fixed-policy confusion matrices. Switch between three SHAP views from notebook 04.
+- **Model performance** compares validation candidates, interactive precision–recall curves and fixed-policy confusion matrices. Switch between three SHAP views from notebook 04.
 - **Methodology** explains data provenance, cleaning, class imbalance, the cost assumptions and the limits of the two-day observation window.
 
 ## Limits and next steps
